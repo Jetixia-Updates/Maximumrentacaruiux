@@ -10,6 +10,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "../components/ui/dropdown-menu";
 import { Textarea } from "../components/ui/textarea";
 import { fleetVehicles, bookings } from "../data/mock-data";
 import type { FleetVehicle, Vehicle } from "../data/mock-data";
@@ -34,7 +35,11 @@ import {
   Plus,
   Upload,
   ImageIcon,
-  X
+  X,
+  Eye,
+  Pencil,
+  Trash2,
+  Archive
 } from "lucide-react";
 import { Link } from "react-router";
 import { useLanguage } from "../contexts/language";
@@ -54,6 +59,9 @@ export function AdminDashboard() {
   const [fleet, setFleet] = useState<FleetVehicle[]>(fleetVehicles);
   const [newVehicleOpen, setNewVehicleOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [editingVehicleId, setEditingVehicleId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<FleetVehicle | null>(null);
+  const isEditMode = editingVehicleId !== null;
 
   const vehicleImageInputRef = useRef<HTMLInputElement>(null);
 
@@ -111,6 +119,28 @@ export function AdminDashboard() {
     setIsSaving(true);
     await new Promise(resolve => setTimeout(resolve, 1000));
 
+    if (isEditMode) {
+      setFleet(prev => prev.map(v =>
+        v.id === editingVehicleId
+          ? {
+              ...v,
+              model: vehicleForm.model.trim(),
+              licensePlate: vehicleForm.licensePlate.trim(),
+              location: vehicleForm.location.trim(),
+              status: vehicleForm.status,
+            }
+          : v
+      ));
+      setIsSaving(false);
+      setNewVehicleOpen(false);
+      setEditingVehicleId(null);
+      setVehicleForm(emptyVehicleForm);
+      toast.success(t('Vehicle updated successfully'), {
+        description: `${vehicleForm.model.trim()} • ${vehicleForm.licensePlate.trim()}`,
+      });
+      return;
+    }
+
     const newVehicle: FleetVehicle = {
       id: `F${String(fleet.length + 1).padStart(3, '0')}`,
       model: vehicleForm.model.trim(),
@@ -130,6 +160,45 @@ export function AdminDashboard() {
     toast.success(t('Vehicle added successfully'), {
       description: `${newVehicle.model} • ${newVehicle.licensePlate}`,
     });
+  };
+
+  const handleEditVehicle = (vehicle: FleetVehicle) => {
+    setEditingVehicleId(vehicle.id);
+    setVehicleForm({
+      ...emptyVehicleForm,
+      model: vehicle.model,
+      licensePlate: vehicle.licensePlate,
+      location: vehicle.location,
+      status: vehicle.status,
+    });
+    // Defer opening so the dropdown menu can finish closing (avoids Radix focus conflict)
+    setTimeout(() => setNewVehicleOpen(true), 0);
+  };
+
+  const handleNewVehicleOpenChange = (open: boolean) => {
+    setNewVehicleOpen(open);
+    if (!open) {
+      setEditingVehicleId(null);
+      setVehicleForm(emptyVehicleForm);
+    }
+  };
+
+  const handleArchiveVehicle = (vehicle: FleetVehicle) => {
+    setFleet(prev => prev.map(v =>
+      v.id === vehicle.id ? { ...v, status: 'Maintenance' } : v
+    ));
+    toast.success(t('Vehicle archived'), {
+      description: `${vehicle.model} • ${vehicle.licensePlate}`,
+    });
+  };
+
+  const handleDeleteVehicle = () => {
+    if (!deleteTarget) return;
+    setFleet(prev => prev.filter(v => v.id !== deleteTarget.id));
+    toast.success(t('Vehicle deleted'), {
+      description: `${deleteTarget.model} • ${deleteTarget.licensePlate}`,
+    });
+    setDeleteTarget(null);
   };
 
   const stats = {
@@ -507,13 +576,52 @@ export function AdminDashboard() {
                       )}
                     </TableCell>
                     <TableCell>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => handleViewVehicle(vehicle)}
-                      >
-                        {t('View')}
-                      </Button>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8"
+                          onClick={() => handleViewVehicle(vehicle)}
+                          aria-label={t('View')}
+                          title={t('View')}
+                        >
+                          <Eye className="w-4 h-4" />
+                        </Button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8"
+                              aria-label={t('Edit')}
+                              title={t('Edit')}
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => handleEditVehicle(vehicle)}>
+                              <Pencil className="w-4 h-4 mr-2" />
+                              {t('Edit Details')}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => handleArchiveVehicle(vehicle)}
+                              disabled={vehicle.status === 'Maintenance'}
+                            >
+                              <Archive className="w-4 h-4 mr-2" />
+                              {t('Archive')}
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              className="text-[#EF4444] focus:text-[#EF4444]"
+                              onClick={() => setTimeout(() => setDeleteTarget(vehicle), 0)}
+                            >
+                              <Trash2 className="w-4 h-4 mr-2" />
+                              {t('Delete')}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -669,13 +777,15 @@ export function AdminDashboard() {
         )}
       </main>
 
-      {/* Add New Vehicle Dialog */}
-      <Dialog open={newVehicleOpen} onOpenChange={setNewVehicleOpen}>
+      {/* Add / Edit Vehicle Dialog */}
+      <Dialog open={newVehicleOpen} onOpenChange={handleNewVehicleOpenChange}>
         <DialogContent className="backdrop-blur-xl bg-white/95 max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{t('Add New Vehicle')}</DialogTitle>
+            <DialogTitle>{isEditMode ? t('Edit Vehicle') : t('Add New Vehicle')}</DialogTitle>
             <DialogDescription>
-              {t('Enter the vehicle details to add it to the fleet.')}
+              {isEditMode
+                ? t('Update the vehicle details below.')
+                : t('Enter the vehicle details to add it to the fleet.')}
             </DialogDescription>
           </DialogHeader>
 
@@ -909,7 +1019,7 @@ export function AdminDashboard() {
           <DialogFooter>
             <Button
               variant="outline"
-              onClick={() => setNewVehicleOpen(false)}
+              onClick={() => handleNewVehicleOpenChange(false)}
               disabled={isSaving}
             >
               {t('Cancel')}
@@ -920,11 +1030,32 @@ export function AdminDashboard() {
               disabled={isSaving}
             >
               {isSaving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              {t('Add Vehicle')}
+              {isEditMode ? t('Save Changes') : t('Add Vehicle')}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Delete Vehicle Confirmation */}
+      <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent className="backdrop-blur-xl bg-white/95">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('Delete this vehicle?')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('This will permanently remove')} {deleteTarget?.model} ({deleteTarget?.licensePlate}) {t('from the fleet. This action cannot be undone.')}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-[#EF4444] text-white hover:bg-[#EF4444]/90"
+              onClick={handleDeleteVehicle}
+            >
+              {t('Delete')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Vehicle Details Dialog */}
       <Dialog open={vehicleDialogOpen} onOpenChange={setVehicleDialogOpen}>
