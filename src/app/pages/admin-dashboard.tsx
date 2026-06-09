@@ -10,7 +10,9 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
+import { Textarea } from "../components/ui/textarea";
 import { fleetVehicles, bookings } from "../data/mock-data";
+import type { FleetVehicle, Vehicle } from "../data/mock-data";
 import { toast } from "sonner";
 import {
   LayoutDashboard,
@@ -28,7 +30,8 @@ import {
   Loader2,
   Search,
   Download,
-  RefreshCw
+  RefreshCw,
+  Plus
 } from "lucide-react";
 import { Link } from "react-router";
 import { useLanguage } from "../contexts/language";
@@ -45,13 +48,73 @@ export function AdminDashboard() {
   const [documentReviewOpen, setDocumentReviewOpen] = useState(false);
   const [selectedDocument, setSelectedDocument] = useState<any>(null);
 
+  const [fleet, setFleet] = useState<FleetVehicle[]>(fleetVehicles);
+  const [newVehicleOpen, setNewVehicleOpen] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const emptyVehicleForm = {
+    model: "",
+    category: "Sedan" as Vehicle["category"],
+    licensePlate: "",
+    location: "",
+    status: "Active" as FleetVehicle["status"],
+    seats: "5",
+    transmission: "Automatic",
+    fuel: "Gas" as Vehicle["fuel"],
+    dailyRate: "",
+    weeklyRate: "",
+    monthlyRate: "",
+    loyaltyPoints: "",
+    features: "",
+  };
+  const [vehicleForm, setVehicleForm] = useState(emptyVehicleForm);
+
+  const updateForm = (field: keyof typeof emptyVehicleForm, value: string) => {
+    setVehicleForm(prev => ({ ...prev, [field]: value }));
+  };
+
+  const isFormValid =
+    vehicleForm.model.trim() !== "" &&
+    vehicleForm.licensePlate.trim() !== "" &&
+    vehicleForm.location.trim() !== "" &&
+    vehicleForm.dailyRate.trim() !== "";
+
+  const handleAddVehicle = async () => {
+    if (!isFormValid) {
+      toast.error(t('Please fill in all required fields'));
+      return;
+    }
+    setIsSaving(true);
+    await new Promise(resolve => setTimeout(resolve, 1000));
+
+    const newVehicle: FleetVehicle = {
+      id: `F${String(fleet.length + 1).padStart(3, '0')}`,
+      model: vehicleForm.model.trim(),
+      licensePlate: vehicleForm.licensePlate.trim(),
+      location: vehicleForm.location.trim(),
+      status: vehicleForm.status,
+      salikStatus: 'Synced',
+      fines: 0,
+      lat: 25.2048,
+      lng: 55.2708,
+    };
+
+    setFleet(prev => [...prev, newVehicle]);
+    setIsSaving(false);
+    setNewVehicleOpen(false);
+    setVehicleForm(emptyVehicleForm);
+    toast.success(t('Vehicle added successfully'), {
+      description: `${newVehicle.model} • ${newVehicle.licensePlate}`,
+    });
+  };
+
   const stats = {
-    totalFleet: fleetVehicles.length,
-    activeFleet: fleetVehicles.filter(v => v.status === 'Active').length,
+    totalFleet: fleet.length,
+    activeFleet: fleet.filter(v => v.status === 'Active').length,
     pendingBookings: bookings.filter(b => b.status === 'Pending').length,
     todayCheckins: 3,
-    salikAlerts: fleetVehicles.filter(v => v.salikStatus !== 'Synced').length,
-    totalFines: fleetVehicles.reduce((acc, v) => acc + v.fines, 0),
+    salikAlerts: fleet.filter(v => v.salikStatus !== 'Synced').length,
+    totalFines: fleet.reduce((acc, v) => acc + v.fines, 0),
   };
 
   const handleViewVehicle = (vehicle: any) => {
@@ -352,7 +415,19 @@ export function AdminDashboard() {
 
         {activeTab === "fleet" && (
           <Card className="backdrop-blur-xl bg-white/90 border-white/20 p-6">
-            <h3 className="mb-4">{t('Fleet Management')}</h3>
+            <div className="flex items-center justify-between mb-4">
+              <h3>{t('Fleet Management')}</h3>
+              <Button
+                className="bg-gradient-to-r from-[#EF4444] to-[#1E40AF] text-white"
+                onClick={() => {
+                  setVehicleForm(emptyVehicleForm);
+                  setNewVehicleOpen(true);
+                }}
+              >
+                <Plus className="w-4 h-4 mr-2" />
+                {t('New Vehicle')}
+              </Button>
+            </div>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -366,7 +441,7 @@ export function AdminDashboard() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {fleetVehicles.map(vehicle => (
+                {fleet.map(vehicle => (
                   <TableRow key={vehicle.id}>
                     <TableCell>{vehicle.model}</TableCell>
                     <TableCell className="font-mono text-sm">{vehicle.licensePlate}</TableCell>
@@ -489,7 +564,7 @@ export function AdminDashboard() {
                   <span className="text-sm text-muted-foreground">{t('Pending Syncs')}</span>
                   <AlertCircle className="w-5 h-5 text-orange-500" />
                 </div>
-                <div className="text-3xl">{fleetVehicles.filter(v => v.salikStatus === 'Pending').length}</div>
+                <div className="text-3xl">{fleet.filter(v => v.salikStatus === 'Pending').length}</div>
               </Card>
 
               <Card className="backdrop-blur-xl bg-white/90 border-white/20 p-6">
@@ -497,7 +572,7 @@ export function AdminDashboard() {
                   <span className="text-sm text-muted-foreground">{t('Sync Errors')}</span>
                   <AlertCircle className="w-5 h-5 text-red-500" />
                 </div>
-                <div className="text-3xl">{fleetVehicles.filter(v => v.salikStatus === 'Error').length}</div>
+                <div className="text-3xl">{fleet.filter(v => v.salikStatus === 'Error').length}</div>
               </Card>
             </div>
 
@@ -516,7 +591,7 @@ export function AdminDashboard() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {fleetVehicles.filter(v => v.fines > 0 || v.salikStatus !== 'Synced').map(vehicle => (
+                  {fleet.filter(v => v.fines > 0 || v.salikStatus !== 'Synced').map(vehicle => (
                     <TableRow key={vehicle.id}>
                       <TableCell>{vehicle.model}</TableCell>
                       <TableCell className="font-mono text-sm">{vehicle.licensePlate}</TableCell>
@@ -569,6 +644,206 @@ export function AdminDashboard() {
           </Card>
         )}
       </main>
+
+      {/* Add New Vehicle Dialog */}
+      <Dialog open={newVehicleOpen} onOpenChange={setNewVehicleOpen}>
+        <DialogContent className="backdrop-blur-xl bg-white/95 max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{t('Add New Vehicle')}</DialogTitle>
+            <DialogDescription>
+              {t('Enter the vehicle details to add it to the fleet.')}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-6 py-4">
+            {/* Basic Information */}
+            <div>
+              <h4 className="font-medium mb-3 text-sm text-muted-foreground">{t('Basic Information')}</h4>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="model">{t('Model')} *</Label>
+                  <Input
+                    id="model"
+                    placeholder="Tesla Model Y"
+                    value={vehicleForm.model}
+                    onChange={(e) => updateForm('model', e.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="category">{t('Category')}</Label>
+                  <Select value={vehicleForm.category} onValueChange={(v) => updateForm('category', v)}>
+                    <SelectTrigger id="category">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Sedan">{t('Sedan')}</SelectItem>
+                      <SelectItem value="SUV">{t('SUV')}</SelectItem>
+                      <SelectItem value="Luxury">{t('Luxury')}</SelectItem>
+                      <SelectItem value="Electric">{t('Electric')}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="licensePlate">{t('License Plate')} *</Label>
+                  <Input
+                    id="licensePlate"
+                    placeholder="DXB-A-12345"
+                    value={vehicleForm.licensePlate}
+                    onChange={(e) => updateForm('licensePlate', e.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="location">{t('Location')} *</Label>
+                  <Input
+                    id="location"
+                    placeholder="Dubai Marina"
+                    value={vehicleForm.location}
+                    onChange={(e) => updateForm('location', e.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="status">{t('Status')}</Label>
+                  <Select value={vehicleForm.status} onValueChange={(v) => updateForm('status', v)}>
+                    <SelectTrigger id="status">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Active">{t('Active')}</SelectItem>
+                      <SelectItem value="Booked">{t('Booked')}</SelectItem>
+                      <SelectItem value="Maintenance">{t('Maintenance')}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            </div>
+
+            {/* Specifications */}
+            <div>
+              <h4 className="font-medium mb-3 text-sm text-muted-foreground">{t('Specifications')}</h4>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="seats">{t('Seats')}</Label>
+                  <Select value={vehicleForm.seats} onValueChange={(v) => updateForm('seats', v)}>
+                    <SelectTrigger id="seats">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {['2', '4', '5', '7', '8'].map(s => (
+                        <SelectItem key={s} value={s}>{s} {t('Seats')}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="transmission">{t('Transmission')}</Label>
+                  <Select value={vehicleForm.transmission} onValueChange={(v) => updateForm('transmission', v)}>
+                    <SelectTrigger id="transmission">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Automatic">{t('Automatic')}</SelectItem>
+                      <SelectItem value="Manual">{t('Manual')}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="fuel">{t('Fuel Type')}</Label>
+                  <Select value={vehicleForm.fuel} onValueChange={(v) => updateForm('fuel', v)}>
+                    <SelectTrigger id="fuel">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Gas">{t('Gas')}</SelectItem>
+                      <SelectItem value="Hybrid">{t('Hybrid')}</SelectItem>
+                      <SelectItem value="EV">{t('EV')}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="space-y-2 mt-4">
+                <Label htmlFor="features">{t('Features')}</Label>
+                <Textarea
+                  id="features"
+                  placeholder={t('Sunroof, GPS, Autopilot, 4x4')}
+                  value={vehicleForm.features}
+                  onChange={(e) => updateForm('features', e.target.value)}
+                  rows={2}
+                />
+                <p className="text-xs text-muted-foreground">{t('Separate features with commas')}</p>
+              </div>
+            </div>
+
+            {/* Pricing */}
+            <div>
+              <h4 className="font-medium mb-3 text-sm text-muted-foreground">{t('Pricing & Rewards')}</h4>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="dailyRate">{t('Daily Rate (AED)')} *</Label>
+                  <Input
+                    id="dailyRate"
+                    type="number"
+                    min="0"
+                    placeholder="299"
+                    value={vehicleForm.dailyRate}
+                    onChange={(e) => updateForm('dailyRate', e.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="weeklyRate">{t('Weekly Rate (AED)')}</Label>
+                  <Input
+                    id="weeklyRate"
+                    type="number"
+                    min="0"
+                    placeholder="1799"
+                    value={vehicleForm.weeklyRate}
+                    onChange={(e) => updateForm('weeklyRate', e.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="monthlyRate">{t('Monthly Rate (AED)')}</Label>
+                  <Input
+                    id="monthlyRate"
+                    type="number"
+                    min="0"
+                    placeholder="6999"
+                    value={vehicleForm.monthlyRate}
+                    onChange={(e) => updateForm('monthlyRate', e.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="loyaltyPoints">{t('Loyalty Points')}</Label>
+                  <Input
+                    id="loyaltyPoints"
+                    type="number"
+                    min="0"
+                    placeholder="500"
+                    value={vehicleForm.loyaltyPoints}
+                    onChange={(e) => updateForm('loyaltyPoints', e.target.value)}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setNewVehicleOpen(false)}
+              disabled={isSaving}
+            >
+              {t('Cancel')}
+            </Button>
+            <Button
+              className="bg-gradient-to-r from-[#EF4444] to-[#1E40AF] text-white"
+              onClick={handleAddVehicle}
+              disabled={isSaving}
+            >
+              {isSaving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              {t('Add Vehicle')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Vehicle Details Dialog */}
       <Dialog open={vehicleDialogOpen} onOpenChange={setVehicleDialogOpen}>
