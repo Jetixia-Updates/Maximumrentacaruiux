@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { Logo } from "../components/logo";
 import { Card } from "../components/ui/card";
 import { Badge } from "../components/ui/badge";
@@ -31,7 +31,10 @@ import {
   Search,
   Download,
   RefreshCw,
-  Plus
+  Plus,
+  Upload,
+  ImageIcon,
+  X
 } from "lucide-react";
 import { Link } from "react-router";
 import { useLanguage } from "../contexts/language";
@@ -52,7 +55,10 @@ export function AdminDashboard() {
   const [newVehicleOpen, setNewVehicleOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
+  const vehicleImageInputRef = useRef<HTMLInputElement>(null);
+
   const emptyVehicleForm = {
+    image: "",
     model: "",
     category: "Sedan" as Vehicle["category"],
     licensePlate: "",
@@ -71,6 +77,24 @@ export function AdminDashboard() {
 
   const updateForm = (field: keyof typeof emptyVehicleForm, value: string) => {
     setVehicleForm(prev => ({ ...prev, [field]: value }));
+  };
+
+  const handleVehicleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error(t('Please select a valid image file'));
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error(t('Image must be smaller than 5MB'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      updateForm('image', reader.result as string);
+    };
+    reader.readAsDataURL(file);
   };
 
   const isFormValid =
@@ -659,6 +683,63 @@ export function AdminDashboard() {
             {/* Basic Information */}
             <div>
               <h4 className="font-medium mb-3 text-sm text-muted-foreground">{t('Basic Information')}</h4>
+
+              {/* Vehicle Image Upload */}
+              <div className="space-y-2 mb-4">
+                <Label>{t('Vehicle Image')}</Label>
+                <input
+                  ref={vehicleImageInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handleVehicleImageChange}
+                />
+                {vehicleForm.image ? (
+                  <div className="relative w-full h-44 rounded-xl overflow-hidden border border-border group">
+                    <img
+                      src={vehicleForm.image || "/placeholder.svg"}
+                      alt={t('Vehicle preview')}
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => vehicleImageInputRef.current?.click()}
+                      >
+                        <Upload className="w-4 h-4 mr-1" />
+                        {t('Change')}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="destructive"
+                        onClick={() => updateForm('image', '')}
+                      >
+                        <X className="w-4 h-4 mr-1" />
+                        {t('Remove')}
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => vehicleImageInputRef.current?.click()}
+                    className="w-full h-44 rounded-xl border-2 border-dashed border-border flex flex-col items-center justify-center gap-2 text-muted-foreground hover:border-[#1E40AF] hover:text-[#1E40AF] transition-colors bg-muted/30"
+                  >
+                    <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center">
+                      <ImageIcon className="w-6 h-6" />
+                    </div>
+                    <div className="flex items-center gap-2 font-medium">
+                      <Upload className="w-4 h-4" />
+                      {t('Upload Image')}
+                    </div>
+                    <span className="text-xs">{t('PNG or JPG, up to 5MB')}</span>
+                  </button>
+                )}
+              </div>
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="model">{t('Model')} *</Label>
